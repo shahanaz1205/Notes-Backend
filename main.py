@@ -3,6 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from database import Base, engine
 
+# IMPORTANT: import all models before create_all
+from models.user import User
+from models.note import Note
+from models.pdf_upload import PDFUpload
+
 from routers import auth, notes, pdf, admin
 
 # Create database tables

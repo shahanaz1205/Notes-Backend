@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse
 from dependencies import get_current_user
 from database import SessionLocal
 from models.note import Note
+from models.pdf_upload import PDFUpload
 
 from services.gemini import summarize_text, ask_pdf_question
 
@@ -57,6 +58,7 @@ async def upload_pdf(
 
         db = SessionLocal()
 
+        # Save in notes table
         new_note = Note(
             title=file.filename,
             content=text[:5000],
@@ -67,6 +69,18 @@ async def upload_pdf(
         db.add(new_note)
         db.commit()
         db.refresh(new_note)
+
+        # Save in pdf_uploads table
+        new_pdf = PDFUpload(
+            filename=file.filename,
+            filepath=pdf_path,
+            summary=summary,
+            user_id=current_user["id"]
+        )
+
+        db.add(new_pdf)
+        db.commit()
+        db.refresh(new_pdf)
 
         note_id = new_note.id
 
@@ -101,36 +115,29 @@ def download_pdf(
     db.close()
 
     if not note:
-        return {
-            "message": "Note not found"
-        }
+        return {"message": "Note not found"}
 
     pdf_file = f"note_{note_id}.pdf"
 
     c = canvas.Canvas(pdf_file, pagesize=letter)
-
     width, height = letter
 
     c.setFont("Helvetica-Bold", 16)
     c.drawString(50, height - 50, note.title)
 
     c.setFont("Helvetica", 11)
-
     y = height - 90
 
     paragraphs = note.content.split("\n")
 
     for paragraph in paragraphs:
-
         wrapped_lines = wrap(paragraph, width=90)
 
         if not wrapped_lines:
             y -= 15
 
         for line in wrapped_lines:
-
             c.drawString(50, y, line)
-
             y -= 15
 
             if y < 50:
@@ -162,42 +169,31 @@ def download_summary_pdf(
     db.close()
 
     if not note:
-        return {
-            "message": "Note not found"
-        }
+        return {"message": "Note not found"}
 
     pdf_file = f"summary_{note_id}.pdf"
 
     c = canvas.Canvas(pdf_file, pagesize=letter)
-
     width, height = letter
 
     c.setFont("Helvetica-Bold", 16)
     c.drawString(50, height - 50, f"Summary - {note.title}")
 
     c.setFont("Helvetica", 11)
-
     y = height - 90
 
-    summary_text = (
-        note.summary
-        if note.summary
-        else "No summary available"
-    )
+    summary_text = note.summary if note.summary else "No summary available"
 
     paragraphs = summary_text.split("\n")
 
     for paragraph in paragraphs:
-
         wrapped_lines = wrap(paragraph, width=90)
 
         if not wrapped_lines:
             y -= 15
 
         for line in wrapped_lines:
-
             c.drawString(50, y, line)
-
             y -= 15
 
             if y < 50:
@@ -230,9 +226,7 @@ def ask_question_from_pdf(
     db.close()
 
     if not note:
-        return {
-            "message": "Note not found"
-        }
+        return {"message": "Note not found"}
 
     answer = ask_pdf_question(
         note.content,
